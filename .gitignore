@@ -11,3 +11,8 @@ DEFAULT.PFL
 profiles/
 backups/
 staging/
+
+# Local Python test environment
+.venv/
+__pycache__/
+*.pyc

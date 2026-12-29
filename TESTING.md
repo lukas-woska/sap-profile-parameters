@@ -5,7 +5,7 @@
 
 ## Local validation
 
-26 of 26 checks passed in a local Linux Bash environment before the FIN release. No actual SAP system was contacted.
+26 of 26 checks passed before the FIN release. The reproducible suite now contains 29 checks, all passed locally. No actual SAP system was contacted.
 
 | Test area | Result |
 | --- | --- |
@@ -17,6 +17,25 @@
 | sappfpar single value; profile check; nonzero exit status | PASS — mocks |
 | Four-source comparison; unavailable SAP Start Service | PASS — mocks |
 | Case-insensitive name search; no match | PASS |
+
+## Reproduce the local checks
+
+Run on a Linux host or Linux development environment with Bash and Python 3.9 or later:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r tests/requirements.txt
+python tests/test_local.py
+```
+
+The runner uses [pexpect](https://github.com/pexpect/pexpect) to exercise interactive menus. It creates a temporary fixture, redirects the discovery copy's fixed filesystem roots, and puts strict mock commands first on PATH. The explicit-argument tests use an exact source copy. No SAP server, credentials or customer data are required. The fixture is removed automatically, and the final check verifies that both test profiles remain unchanged.
+
+### Automated validation
+
+The [GitHub Actions workflow](.github/workflows/validate.yml) runs on pushes to main, pull requests targeting main, or manual dispatch. The workflow checks Bash syntax, executes the regression suite and runs ShellCheck at warning severity. It uses read-only repository permissions and does not connect to SAP.
+
+Current local result: 29/29 checks passed. ShellCheck was not available in the local environment; its workflow result must be verified separately on the Actions tab. Live SAP validation remains pending.
 
 ## Visual demonstration
 

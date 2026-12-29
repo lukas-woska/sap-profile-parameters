@@ -10,6 +10,7 @@ Designed for day-to-day Basis troubleshooting when RZ11 is unavailable, or when 
 
 - [show-parameters.sh](show-parameters.sh) — Bash script with comments and built-in help.
 - [USAGE.md](USAGE.md) — prerequisites, examples and command explanations.
+- [DESIGN.md](DESIGN.md) — requirements, decisions and AI-assisted development approach.
 - [TESTING.md](TESTING.md) — local test results and SAP integration checklist.
 - [CHANGELOG.md](CHANGELOG.md) — changes for each version.
 - [LICENSE](LICENSE) — MIT license.
@@ -55,6 +56,6 @@ All available options are explained in the built-in help. See [USAGE.md](USAGE.m
 
 SAP modes require the correct SID administrator and interactive target confirmation. SAPControl and sappfpar do not guarantee live ABAP runtime values; use RZ11 for these.
 
-Do not publish real profiles or their output. Local Linux validation passed 26 checks, including simulated SAPControl and sappfpar calls. Review and validate on a non-production SAP system before operational use.
+Do not publish real profiles or their output. The reproducible Linux regression suite passed 29 checks, including simulated SAPControl and sappfpar calls. [Automated validation](https://github.com/lukas-woska/sap-profile-parameters/actions) runs on pushes and pull requests. Review and validate on a non-production SAP system before operational use.
 
 Part of [Lukáš Woska's SAP Basis automation portfolio](https://github.com/lukas-woska).
