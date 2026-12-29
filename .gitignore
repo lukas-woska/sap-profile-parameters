@@ -1,0 +1,13 @@
+# Never commit real SAP profiles, credentials, logs or archives.
+*.SAR
+*.sar
+*.log
+*.env
+.env
+.env.*
+DEFAULT.PFL
+*.PFL
+*.pfl
+profiles/
+backups/
+staging/
