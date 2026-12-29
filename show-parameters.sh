@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #
+# Version: 1.2 (WIP)
 # Purpose: Display parameters explicitly defined in a SAP profile file.
 # Usage:   bash show-parameters.sh PROFILE [PARAMETER]
 # Note:    Read-only. Does not show calculated defaults or runtime changes.
