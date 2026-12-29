@@ -238,5 +238,5 @@ FIN means the script is complete for this release and passed local checks. The S
 ## Visual walkthrough
 
 - [Workflow diagram](assets/sap-profile-parameters-roadmap.png) — launch, action selection, local discovery, target confirmation and all six read-only actions.
-- [Terminal demonstration (44 seconds)](assets/sap-profile-parameters-demo.mp4) — recorded from the v1.7 script using an isolated Linux test fixture, fictitious profile data and mock SAP executables. The displayed paths are normalized to standard SAP paths for readability.
+- [Terminal demonstration (14-second GIF)](assets/sap-profile-parameters-demo.gif) — captured from the guided comparison flow of the v1.7 script using an isolated Linux test fixture, fictitious profile data and mock SAP executables. The displayed paths are normalized to standard SAP paths for readability.
 - [Testing notes](TESTING.md) — passed local checks and the pending live SAP integration checklist.

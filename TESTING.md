@@ -20,11 +20,11 @@
 
 ## Visual demonstration
 
-[Workflow diagram](assets/sap-profile-parameters-roadmap.png) · [44-second terminal demo](assets/sap-profile-parameters-demo.mp4)
+[Workflow diagram](assets/sap-profile-parameters-roadmap.png) · [14-second terminal GIF](assets/sap-profile-parameters-demo.gif)
 
-The video was produced from captured v1.7 script output. The demonstration uses a temporary filesystem with synthetic DEV/D00 and DEV/ASCS01 entries, sample profiles and mock SAPControl and sappfpar binaries. Displayed paths are normalized to standard SAP paths. No genuine customer or production data is included.
+The GIF was produced from captured v1.7 script output and shows guided four-source parameter comparison. The demonstration uses a temporary filesystem with synthetic DEV/D00 and DEV/ASCS01 entries, sample profiles and mock SAPControl and sappfpar binaries. Displayed paths are normalized to standard SAP paths. No genuine customer or production data is included.
 
-Two demonstration flows completed with exit code 0: guided four-source parameter comparison and guided profile check. The mock check result is illustrative, not evidence that an actual SAP profile is valid.
+Two demonstration flows completed with exit code 0: guided four-source parameter comparison (shown in the GIF) and guided profile check (not shown). The mock check result is illustrative, not evidence that an actual SAP profile is valid.
 
 ## Pending live SAP validation
 
