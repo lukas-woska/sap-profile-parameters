@@ -2,7 +2,7 @@
 
 [View script](show-parameters.sh) · [Back to README](README.md)
 
-**Version:** 1.5 · **Status:** WIP
+**Version:** 1.6 · **Status:** WIP
 
 ## Purpose
 
@@ -13,19 +13,16 @@ Read SAP profile parameters from three sources without changing SAP configuratio
 Run on the local Linux SAP host:
 
 ```bash
-bash show-parameters.sh
+./show-parameters.sh
 ```
+
+The executable bit is stored in Git. If needed, use `chmod +x show-parameters.sh` to restore it, or use `bash show-parameters.sh`. Both open the action menu immediately. `./show-parameters.sh --menu` explicitly opens the same menu.
 
 Illustrative output (not from an executed test):
 
 ```text
-Local SAP instance candidates:
-  1) DEV  D00        instance 00  [running sapstartsrv]
-  2) DEV  ASCS01     instance 01  [registered in sapservices]
-  m) Enter SID and instance manually
-  q) Quit
-Select instance []: 1
-Selected: DEV instance 00 (D00)
+SAP Profile Parameters v1.6
+---------------------------
 1) SAPControl - SAP Start Service
 2) sappfpar   - evaluate an instance profile
 3) File       - explicit profile assignments (including DEFAULT.PFL)
@@ -34,6 +31,13 @@ Selected: DEV instance 00 (D00)
 6) Search parameter names in a profile
 q) Quit
 Select action [1]: 2
+Local SAP instance candidates:
+  1) DEV  D00        instance 00  [running sapstartsrv]
+  2) DEV  ASCS01     instance 01  [registered in sapservices]
+  m) Enter SID and instance manually
+  q) Quit
+Select instance []: 1
+Selected: DEV instance 00 (D00)
 Profiles for DEV, instance 00:
   1) /usr/sap/DEV/SYS/profile/DEV_D00_example [running sapstartsrv]
   m) Enter another full profile path

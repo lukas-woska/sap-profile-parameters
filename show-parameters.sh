@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Version: 1.5 (WIP)
+# Version: 1.6 (WIP)
+# Start:   ./show-parameters.sh (interactive menu by default).
 # Purpose: Read SAP profile parameters from Linux, using a profile file,
 #          SAPControl (SAP Start Service), or the SAP kernel tool sappfpar.
 # Note:    Read-only. No profile changes, restart or password handling.
@@ -9,7 +10,9 @@
 show_help() {
     cat <<'HELP'
 Usage:
-  bash show-parameters.sh                    # interactive discovery menu
+  ./show-parameters.sh                        # interactive action menu (default)
+  bash show-parameters.sh                    # same menu
+  ./show-parameters.sh --menu                  # explicitly open the menu
   bash show-parameters.sh --list             # list detected local instances
   bash show-parameters.sh [--file] PROFILE [PARAMETER]
   bash show-parameters.sh --sapcontrol [SID INSTANCE [PARAMETER]]
@@ -19,7 +22,8 @@ Usage:
   bash show-parameters.sh --search
 
 Modes:
-  No arguments  Detect local SAP instances and offer a guided menu.
+  No arguments  Show the action menu, then discover local SAP instances.
+  --menu        Open the same interactive menu explicitly.
   --list        List local instance candidates without querying SAP.
   --file        Read explicit assignments from a profile file using AWK
                 (plain profile paths remain compatible with previous versions).
@@ -48,7 +52,8 @@ Examples:
   bash show-parameters.sh --compare
   bash show-parameters.sh --search
 
-The menu detects local instances and suggests readable profile paths.
+Choose an action first. The script then detects local instances and suggests
+readable profile paths. No SAP query is performed before target selection.
 Confirm the target; ambiguous and nonstandard paths need manual selection.
 Explicit SAP mode arguments remain supported as interactive defaults.
 Run SAP modes locally as the correct <sid>adm account.
@@ -612,13 +617,17 @@ choose_profile() {
     done
 }
 
-# Main workflow: discover, select, choose source, then query one/all parameters.
+# Display the main menu before scanning the host. This helps the operator
+# choose what to do without having to know command-line options.
 interactive_menu() {
     local mode="${1:-}" choice
-    choose_instance
-    echo "Selected: $sid instance $instance (${role:-manual})" >&2
 
+    [[ -t 0 ]] || fail "An interactive terminal is required for the menu."
+
+    # Explicit options already select a mode; no arguments open this menu.
     if [[ -z "$mode" ]]; then
+        echo "SAP Profile Parameters v1.6" >&2
+        echo "---------------------------" >&2
         echo "1) SAPControl - SAP Start Service" >&2
         echo "2) sappfpar   - evaluate an instance profile" >&2
         echo "3) File       - explicit profile assignments (including DEFAULT.PFL)" >&2
@@ -626,6 +635,7 @@ interactive_menu() {
         echo "5) Compare one parameter - file, kernel and SAPControl" >&2
         echo "6) Search parameter names in a profile" >&2
         echo "q) Quit" >&2
+
         while true; do
             read -r -p "Select action [1]: " choice || exit 1
             case "${choice:-1}" in
@@ -641,28 +651,112 @@ interactive_menu() {
         done
     fi
 
+    # Only now discover the local instances and ask for target confirmation.
+    # This also makes quitting from the opening menu immediate.
+    choose_instance
+    echo "Selected: $sid instance $instance (${role:-manual})" >&2
+
+    # Each action has its own clearly defined workflow.
     # File and search need only read access. Native SAP modes use <sid>adm.
     case "$mode" in
-        sapcontrol) require_sid_user; read_parameter ""; query_sapcontrol ;;
-        sappfpar) require_sid_user; choose_profile sappfpar; read_parameter ""; query_sappfpar ;;
-        file) choose_profile file; read_parameter ""; read_profile "$profile" "$parameter" ;;
-        check) require_sid_user; choose_profile sappfpar; check_profile ;;
-        compare) require_sid_user; choose_profile sappfpar; read_compare_parameter ""; compare_parameter ;;
-        search) choose_profile file; search_profile ;;
+        sapcontrol)
+            require_sid_user
+            read_parameter ""
+            query_sapcontrol
+            ;;
+        sappfpar)
+            require_sid_user
+            choose_profile sappfpar
+            read_parameter ""
+            query_sappfpar
+            ;;
+        file)
+            choose_profile file
+            read_parameter ""
+            read_profile "$profile" "$parameter"
+            ;;
+        check)
+            require_sid_user
+            choose_profile sappfpar
+            check_profile
+            ;;
+        compare)
+            require_sid_user
+            choose_profile sappfpar
+            read_compare_parameter ""
+            compare_parameter
+            ;;
+        search)
+            choose_profile file
+            search_profile
+            ;;
     esac
 }
 
-# Choose the requested source. A plain profile path remains supported.
+# Entry point: no arguments means the interactive menu.
+# The --help and --list options never open the interactive menu.
+# Existing explicit options and plain profile paths remain compatible.
 case "${1:-}" in
-    -h|--help|'/?') show_help; exit 0 ;;
-    --list) [[ $# -eq 1 ]] || invalid_arguments "Unexpected arguments."; discover_instances; list_instances ;;
-    --sapcontrol) shift; if [[ $# -eq 0 ]]; then interactive_menu sapcontrol; else read_sapcontrol "$@"; fi ;;
-    --sappfpar) shift; if [[ $# -eq 0 ]]; then interactive_menu sappfpar; else read_sappfpar "$@"; fi ;;
-    --check|--sappfpar-check) shift; if [[ $# -eq 0 ]]; then interactive_menu check; else read_check "$@"; fi ;;
-    --compare) shift; if [[ $# -eq 0 ]]; then interactive_menu compare; else read_compare "$@"; fi ;;
-    --search) [[ $# -eq 1 ]] || invalid_arguments "Use --search without arguments."; interactive_menu search ;;
-    --file) shift; read_profile "$@" ;;
-    "") interactive_menu ;;
-    -*) invalid_arguments "Unknown option: $1" ;;
-    *) read_profile "$@" ;;
+    -h|--help|'/?')
+        show_help
+        exit 0
+        ;;
+    --menu)
+        [[ $# -eq 1 ]] || invalid_arguments "Use --menu without arguments."
+        interactive_menu
+        ;;
+    --list)
+        [[ $# -eq 1 ]] || invalid_arguments "Unexpected arguments."
+        discover_instances
+        list_instances
+        ;;
+    --sapcontrol)
+        shift
+        if [[ $# -eq 0 ]]; then
+            interactive_menu sapcontrol
+        else
+            read_sapcontrol "$@"
+        fi
+        ;;
+    --sappfpar)
+        shift
+        if [[ $# -eq 0 ]]; then
+            interactive_menu sappfpar
+        else
+            read_sappfpar "$@"
+        fi
+        ;;
+    --check|--sappfpar-check)
+        shift
+        if [[ $# -eq 0 ]]; then
+            interactive_menu check
+        else
+            read_check "$@"
+        fi
+        ;;
+    --compare)
+        shift
+        if [[ $# -eq 0 ]]; then
+            interactive_menu compare
+        else
+            read_compare "$@"
+        fi
+        ;;
+    --search)
+        [[ $# -eq 1 ]] || invalid_arguments "Use --search without arguments."
+        interactive_menu search
+        ;;
+    --file)
+        shift
+        read_profile "$@"
+        ;;
+    "")
+        interactive_menu
+        ;;
+    -*)
+        invalid_arguments "Unknown option: $1"
+        ;;
+    *)
+        read_profile "$@"
+        ;;
 esac
