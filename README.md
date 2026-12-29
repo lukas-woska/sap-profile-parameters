@@ -2,7 +2,7 @@
 
 Read SAP parameters from Linux: profile files, SAP Start Service (SAPControl), or the SAP kernel tool sappfpar. Read-only.
 
-**Version:** 1.6 · **Status:** WIP (not tested on an SAP system)
+**Version:** 1.7 · **Status:** FIN (local validation passed; SAP integration not tested)
 
 ## Files
 
@@ -41,6 +41,6 @@ All available options are explained in the built-in help. See [USAGE.md](USAGE.m
 
 SAP modes require the correct SID administrator and interactive target confirmation. SAPControl and sappfpar do not guarantee live ABAP runtime values; use RZ11 for these.
 
-Do not publish real profiles or their output. This is work in progress; review and validate on a non-production system before operational use.
+Do not publish real profiles or their output. Local Linux validation passed 26 checks, including simulated SAPControl and sappfpar calls. Review and validate on a non-production SAP system before operational use.
 
 Part of the [SAP Basis Scripts catalogue](https://github.com/lukas-woska/sap-basis-scripts).

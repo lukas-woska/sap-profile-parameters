@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 #
-# Version: 1.6 (WIP)
+# Version: 1.7 (FIN)
+# Validation: Local Bash checks passed; SAP calls verified with mocks only.
 # Start:   ./show-parameters.sh (interactive menu by default).
 # Purpose: Read SAP profile parameters from Linux, using a profile file,
 #          SAPControl (SAP Start Service), or the SAP kernel tool sappfpar.
@@ -626,7 +627,7 @@ interactive_menu() {
 
     # Explicit options already select a mode; no arguments open this menu.
     if [[ -z "$mode" ]]; then
-        echo "SAP Profile Parameters v1.6" >&2
+        echo "SAP Profile Parameters v1.7" >&2
         echo "---------------------------" >&2
         echo "1) SAPControl - SAP Start Service" >&2
         echo "2) sappfpar   - evaluate an instance profile" >&2

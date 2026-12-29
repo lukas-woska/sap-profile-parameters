@@ -2,7 +2,7 @@
 
 [View script](show-parameters.sh) · [Back to README](README.md)
 
-**Version:** 1.6 · **Status:** WIP
+**Version:** 1.7 · **Status:** FIN (local validation passed)
 
 ## Purpose
 
@@ -21,7 +21,7 @@ The executable bit is stored in Git. If needed, use `chmod +x show-parameters.sh
 Illustrative output (not from an executed test):
 
 ```text
-SAP Profile Parameters v1.6
+SAP Profile Parameters v1.7
 ---------------------------
 1) SAPControl - SAP Start Service
 2) sappfpar   - evaluate an instance profile
@@ -219,4 +219,18 @@ File mode only reads explicitly configured assignments. SAPControl exposes value
 - [SAP Learning — Configuring SAP Systems via Profile Parameters](https://learning.sap.com/courses/technical-implementation-and-operation-i-of-sap-s-4hana-and-sap-business-suite/configuring-sap-systems-via-profile-parameters)
 - [SAPControl Web Service interface — ParameterValue](https://assets.cdn.sap.com/sapcom/docs/2016/09/0a40e60d-8b7c-0010-82c7-eda71af511fa.pdf)
 
-WIP: commands depend on the installed SAP kernel and profile configuration. Not executed or tested against an SAP system.
+## Local validation
+
+26 checks passed on a local Linux Bash environment. Tests used sample profiles, a temporary discovery filesystem with simulated procfs and sapservices entries, and mock SAPControl/sappfpar executables. No actual SAP system was contacted.
+
+| Area | Result |
+| --- | --- |
+| Bash syntax, all three help options, invalid options and no-TTY handling | Pass |
+| File reading, exact match, missing file/parameter, invalid input | Pass |
+| Default menu and explicit menu, automatic instance/profile selection | Pass |
+| SAPControl single/all parameters, wrong SID and wrong OS user rejection | Pass (mock) |
+| sappfpar evaluation, profile check and nonzero check return code | Pass (mock) |
+| Four-source comparison and graceful SAPControl failure | Pass (mock) |
+| Case-insensitive parameter-name search and no matches | Pass |
+
+FIN means the script is complete for this release and passed local checks. The SAP-native integration is not certified: real output formats, SAP permissions, installed kernel behavior and landscape-specific discovery still require a non-production SAP validation.
