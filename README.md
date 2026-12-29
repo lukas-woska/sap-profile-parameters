@@ -1,6 +1,8 @@
 # SAP Profile Parameters
 
-Read SAP parameters from Linux: profile files, SAP Start Service (SAPControl), or the SAP kernel tool sappfpar. Read-only.
+A practical SAP Basis utility for Linux administrators. Discover local SAP instances and inspect, validate or compare profile parameters without manually locating profiles or changing SAP configuration.
+
+Designed for day-to-day Basis troubleshooting when RZ11 is unavailable, or when comparing file settings with SAP Start Service and kernel values.
 
 **Version:** 1.7 · **Status:** FIN (local validation passed; SAP integration not tested)
 
@@ -54,4 +56,4 @@ SAP modes require the correct SID administrator and interactive target confirmat
 
 Do not publish real profiles or their output. Local Linux validation passed 26 checks, including simulated SAPControl and sappfpar calls. Review and validate on a non-production SAP system before operational use.
 
-Part of the [SAP Basis Scripts catalogue](https://github.com/lukas-woska/sap-basis-scripts).
+Part of [Lukáš Woska's SAP Basis automation portfolio](https://github.com/lukas-woska).
