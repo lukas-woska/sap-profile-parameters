@@ -20,12 +20,6 @@ The script is executable in Git. If your copy has lost the executable permission
 
 The interactive action menu opens first. After selecting a function, the script discovers local SAP instances, suggests the actual profile path when available, and lets you select the target and parameter. No need to type SID, instance number or a full path if they are detected.
 
-```bash
-bash show-parameters.sh --list
-```
-
-List detected candidates without contacting SAP. The results are not a health check.
-
 ## Menu actions
 
 | Action | Description |
@@ -37,24 +31,13 @@ List detected candidates without contacting SAP. The results are not a health ch
 | 5. Compare | Show one parameter from four sources, with individual labels. |
 | 6. Search | Find parameter names by a literal substring in a profile. |
 
-## Other commands
+## Help
 
 ```bash
-bash show-parameters.sh --help
-bash show-parameters.sh -h
-bash show-parameters.sh '/?'
-# Read a profile (read-only)
-bash show-parameters.sh /path/to/DEFAULT.PFL
-# Query SAP Start Service (prompts for target)
-bash show-parameters.sh --sapcontrol DEV 00 rdisp/wp_no_dia
-# Evaluate an instance profile with the kernel tool
-bash show-parameters.sh --sappfpar
-# Check the detected instance profile
-bash show-parameters.sh --check
-# Compare a parameter or search a profile
-bash show-parameters.sh --compare
-bash show-parameters.sh --search
+./show-parameters.sh --help
 ```
+
+All available options are explained in the built-in help. See [USAGE.md](USAGE.md) for detailed operating instructions.
 
 SAP modes require the correct SID administrator and interactive target confirmation. SAPControl and sappfpar do not guarantee live ABAP runtime values; use RZ11 for these.
 
