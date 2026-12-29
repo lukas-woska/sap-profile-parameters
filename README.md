@@ -12,6 +12,7 @@ Designed for day-to-day Basis troubleshooting when RZ11 is unavailable, or when 
 - [USAGE.md](USAGE.md) — prerequisites, examples and command explanations.
 - [TESTING.md](TESTING.md) — local test results and SAP integration checklist.
 - [CHANGELOG.md](CHANGELOG.md) — changes for each version.
+- [LICENSE](LICENSE) — MIT license.
 
 ## Quick start
 
