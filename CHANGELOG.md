@@ -8,3 +8,4 @@ Only changes to this script are listed. Historical source snapshots were importe
 | 1.1 | Added readable comments, help and examples. | [1.1](https://github.com/lukas-woska/sap-basis-scripts/commit/96f1119333d620b8c7f7f9369efb7a56368aab7d) |
 | 1.2 | Moved to WIP; version and documentation updated. No functional change. | [1.2](https://github.com/lukas-woska/sap-basis-scripts/commit/f427cfb30ae0d0bf1218694245bc69cc43074c12) |
 | 1.3 | Added local SAPControl and sappfpar modes, single/all parameter queries, interactive SID/instance/profile confirmation and Linux command examples. Existing file mode preserved. | This repository |
+| 1.4 | Added interactive menu, local instance discovery from sapstartsrv, sapservices and local directories, automatic profile candidates with deduplication and selection, DEFAULT.PFL option and --list mode. Retained explicit CLI modes. | This repository |

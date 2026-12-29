@@ -2,11 +2,56 @@
 
 [View script](show-parameters.sh) · [Back to README](README.md)
 
-**Version:** 1.3 · **Status:** WIP
+**Version:** 1.4 · **Status:** WIP
 
 ## Purpose
 
 Read SAP profile parameters from three sources without changing SAP configuration. File mode reads explicit assignments; SAPControl asks the local SAP Start Service; sappfpar evaluates a selected instance profile using the SAP kernel.
+
+## Interactive quick start
+
+Run on the local Linux SAP host:
+
+```bash
+bash show-parameters.sh
+```
+
+Illustrative output (not from an executed test):
+
+```text
+Local SAP instance candidates:
+  1) DEV  D00        instance 00  [running sapstartsrv]
+  2) DEV  ASCS01     instance 01  [registered in sapservices]
+  m) Enter SID and instance manually
+  q) Quit
+Select instance []: 1
+Selected: DEV instance 00 (D00)
+1) SAPControl - SAP Start Service
+2) sappfpar   - evaluate an instance profile
+3) File       - explicit profile assignments (including DEFAULT.PFL)
+q) Quit
+Parameter source [1]: 2
+Profiles for DEV, instance 00:
+  1) /usr/sap/DEV/SYS/profile/DEV_D00_example [running sapstartsrv]
+  m) Enter another full profile path
+  q) Quit
+Select profile [1]:
+Selected profile: /usr/sap/DEV/SYS/profile/DEV_D00_example
+Parameter (empty = all) []: rdisp/wp_no_dia
+```
+
+A single detected instance is preselected but still needs confirmation. Multiple instances must be selected by number. If discovery is incomplete, choose manual entry. When selecting a profile, the actual running sapstartsrv profile is preferred if unambiguous, then a single registered profile, then a single profile matching the local hostname. A sole candidate is also proposed. Multiple ambiguous profiles must be selected explicitly. The File mode also offers DEFAULT.PFL.
+
+### What gets discovered automatically
+
+| Source | What it tells us |
+| --- | --- |
+| /proc/PID/comm and cmdline | Detect local sapstartsrv processes and read their pf= argument. Host Agent host_profile is excluded. |
+| /usr/sap/sapservices | Read registered instance profile references, including stopped instances. The file is never executed. |
+| /usr/sap/SID/INSTANCE | Detect standard local instance directories as a fallback. |
+| /usr/sap/SID/SYS/profile and /sapmnt/SID/profile | Find matching readable profile files, deduplicate symlinks with readlink -f, and offer DEFAULT.PFL in File mode. Shared profiles may belong to another host. |
+
+Use `bash show-parameters.sh --list` to see the local instance candidates without contacting SAP. Discovery checks standard application/central services/standalone instance names, including D, DVEBMGS, J, JC, ASCS, SCS, ERS, gateway and Web Dispatcher variants. It excludes HANA HDB (different configuration tools). Linux procfs permissions, stale registration or directory entries, nonstandard paths/names and virtual hosts can limit detection. A running sapstartsrv does not mean the application processes are GREEN. No remote hosts are contacted and no start or stop action is performed.
 
 ## 1. Profile file (Linux / AWK)
 
@@ -73,7 +118,7 @@ sapcontrol -nr 00 -function ParameterValue ""
 
 ## 3. sappfpar (SAP kernel tool)
 
-Run as the correct SID administrator. The installed SAP kernel and readable instance profile are required. The script asks for the full profile path; it suggests /usr/sap/SID/SYS/profile but permits a different location, such as /sapmnt/SID/profile. Confirm the selected file belongs to the intended SID and instance. Use the actual instance profile, not DEFAULT.PFL.
+Run as the correct SID administrator. The installed SAP kernel and readable instance profile are required. The menu discovers profiles automatically from the running service, registrations and standard directories. An explicit path or manual fallback is also supported. Confirm the selected file belongs to the intended SID and instance. Use the actual instance profile, not DEFAULT.PFL.
 
 ```bash
 # A single parameter
@@ -99,7 +144,7 @@ sappfpar all pf=/usr/sap/DEV/SYS/profile/DEV_D00_example nr=00 name=DEV
 - `all` prints available parameters and their values.
 - sappfpar evaluates the profile using the installed kernel; results can include defaults and substitutions, but do not reflect live dynamic ABAP changes.
 
-Both SAP modes ask for SID, instance and parameter before calling SAP tools. Arguments supply defaults only. They use the tool from PATH or /usr/sap/SID/SYS/exe/run if not found. The script does not use sudo, credentials or remote hosts.
+Both SAP modes require confirmation of the selected SID and instance, and prompt for the parameter before querying SAP tools. Explicit arguments supply defaults; using a mode without arguments opens the discovery menu. They use the tool from PATH or /usr/sap/SID/SYS/exe/run if not found. The script does not use sudo, credentials or remote hosts.
 
 ## Return codes
 
@@ -117,6 +162,8 @@ These codes describe the file reader. Native SAP tool failures are passed throug
 File mode only reads explicitly configured assignments. SAPControl exposes values known to SAP Start Service; sappfpar evaluates a profile from disk. These sources may disagree after profile edits or dynamic changes. Use RZ11 or RSPFPAR for active ABAP runtime values; use RZ10 to review maintained profiles. Do not commit real profiles or publish their output. No automatic backup or space check is necessary because the script writes no files.
 
 ### SAP references
+
+- [SAP Help — registered instance agents and sapservices profile arguments](https://help.sap.com/docs/SLTOOLSET/39c32e9783f6439e871410848f61544c/764ba8ca8678499cb42f3e4173902f28.html)
 
 - [SAP KBA 2505763 — How to check parameter value without RZ11](https://userapps.support.sap.com/sap/support/knowledge/en/2505763)
 - [SAP Learning — Configuring SAP Systems via Profile Parameters](https://learning.sap.com/courses/technical-implementation-and-operation-i-of-sap-s-4hana-and-sap-business-suite/configuring-sap-systems-via-profile-parameters)

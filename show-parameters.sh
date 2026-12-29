@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 1.3 (WIP)
+# Version: 1.4 (WIP)
 # Purpose: Read SAP profile parameters from Linux, using a profile file,
 #          SAPControl (SAP Start Service), or the SAP kernel tool sappfpar.
 # Note:    Read-only. No profile changes, restart or password handling.
@@ -9,13 +9,17 @@
 show_help() {
     cat <<'HELP'
 Usage:
+  bash show-parameters.sh                    # interactive discovery menu
+  bash show-parameters.sh --list             # list detected local instances
   bash show-parameters.sh [--file] PROFILE [PARAMETER]
   bash show-parameters.sh --sapcontrol [SID INSTANCE [PARAMETER]]
   bash show-parameters.sh --sappfpar [SID INSTANCE [PROFILE [PARAMETER]]]
 
 Modes:
+  No arguments  Detect local SAP instances and offer a guided menu.
+  --list        List local instance candidates without querying SAP.
   --file        Read explicit assignments from a profile file using AWK
-                (also the default mode, compatible with previous versions).
+                (plain profile paths remain compatible with previous versions).
   --sapcontrol  Query the local SAP Start Service using ParameterValue.
   --sappfpar    Evaluate a selected instance profile using the SAP kernel tool.
 
@@ -33,8 +37,9 @@ Examples:
   bash show-parameters.sh --sappfpar DEV 00 /usr/sap/DEV/SYS/profile/DEV_D00_example rdisp/wp_no_dia
   bash show-parameters.sh --sappfpar
 
-SAP modes prompt for SID, instance and parameter (arguments are defaults).
-sappfpar also asks for the actual instance profile path.
+The menu detects local instances and suggests readable profile paths.
+Confirm the target; ambiguous and nonstandard paths need manual selection.
+Explicit SAP mode arguments remain supported as interactive defaults.
 Run SAP modes locally as the correct <sid>adm account.
 Results may contain sensitive settings. Use RZ11 for live ABAP runtime values.
 HELP
@@ -71,7 +76,10 @@ read_target() {
     read -r -p "Instance number [$2]: " instance || exit 1
     instance="${instance:-$2}"
     [[ "$instance" =~ ^[0-9]{2}$ ]] || invalid_arguments "Invalid instance number."
+}
 
+# SAP native queries must run under the selected SID administrator.
+require_sid_user() {
     expected_user="${sid,,}adm"
     [[ "$(id -un)" == "$expected_user" ]] ||
         fail "Log in as $expected_user and run this script again."
@@ -103,8 +111,12 @@ find_sap_tool() {
 read_sapcontrol() {
     [[ $# -le 3 && $# -ne 1 ]] || invalid_arguments "Expected SID and instance together."
     read_target "${1:-}" "${2:-}"
+    require_sid_user
     read_parameter "${3:-}"
+    query_sapcontrol
+}
 
+query_sapcontrol() {
     sapcontrol_bin=$(find_sap_tool sapcontrol) || fail "sapcontrol not found."
     if ! reported_sid=$("$sapcontrol_bin" -nr "$instance" -function ParameterValue SAPSYSTEMNAME); then
         fail "SAPControl cannot identify the instance. Check sapstartsrv and permissions."
@@ -127,9 +139,15 @@ read_sappfpar() {
     [[ $# -le 4 && $# -ne 1 ]] || invalid_arguments "Expected SID and instance together."
     read_target "${1:-}" "${2:-}"
 
-    echo "Standard profile directory: /usr/sap/$sid/SYS/profile" >&2
-    read -r -p "Full instance profile path [${3:-}]: " profile || exit 1
-    profile="${profile:-${3:-}}"
+    require_sid_user
+    if [[ -z "${3:-}" ]]; then
+        role=""
+        discover_instances
+        choose_profile sappfpar
+    else
+        read -r -p "Full instance profile path [$3]: " profile || exit 1
+        profile="${profile:-$3}"
+    fi
     [[ "$profile" = /* && -f "$profile" && -r "$profile" ]] ||
         fail "Enter the full path of a readable instance profile."
     [[ "${profile##*/}" != DEFAULT.PFL ]] ||
@@ -141,6 +159,10 @@ read_sappfpar() {
     [[ "$confirmed" == "y" || "$confirmed" == "Y" ]] || fail "Cancelled."
 
     read_parameter "${4:-}"
+    query_sappfpar
+}
+
+query_sappfpar() {
     sappfpar_bin=$(find_sap_tool sappfpar) || fail "sappfpar not found."
 
     # The 'all' option lists parameters and values; a named parameter
@@ -203,13 +225,300 @@ read_profile() {
     return "$result"
 }
 
+
+# Discovery is local and read-only. The instance list is based on actual
+# sapstartsrv processes, registered services and local instance directories.
+# Shared profile files alone are not evidence of a local instance.
+targets=()
+profile_paths=()
+profile_sources=()
+
+add_target() {
+    local system="$1" role="$2" source="$3" entry
+    for entry in "${targets[@]}"; do
+        [[ "$entry" == "$system|$role|"* ]] && return 0
+    done
+    targets+=("$system|$role|$source")
+}
+
+# Recognize common SAP application, central services and standalone
+# instance directory names. HANA HDB instances use other configuration tools.
+is_instance_name() {
+    [[ "$1" =~ ^(D|DVEBMGS|J|JC|ASCS|SCS|ERS|G|GW|W|WD|WDP)[0-9]{2}$ ]]
+}
+
+# Extract SID and instance name from a standard SAP instance profile filename.
+# Keep the original display path, but deduplicate aliases to the same file.
+add_service_profile() {
+    local path="$1" source="$2" filename system role existing resolved
+    filename="${path##*/}"
+    [[ "$filename" =~ ^([A-Z][A-Z0-9]{2})_([A-Z][A-Z0-9]*)_.+$ ]] || return 0
+    system="${BASH_REMATCH[1]}"
+    role="${BASH_REMATCH[2]}"
+    is_instance_name "$role" || return 0
+
+    add_target "$system" "$role" "$source"
+    [[ "$path" == /* && -f "$path" && -r "$path" ]] || return 0
+    resolved=$(readlink -f -- "$path") || return 0
+    for existing in "${profile_paths[@]}"; do
+        [[ "$(readlink -f -- "$existing")" == "$resolved" ]] && return 0
+    done
+    profile_paths+=("$path")
+    profile_sources+=("$source")
+}
+
+discover_instances() {
+    local proc name arg line path system_dir system instance_dir role
+    local registration_pattern='[[:space:]]pf=([^[:space:];]+)'
+
+    targets=()
+    profile_paths=()
+    profile_sources=()
+
+    # /proc contains the real arguments of local running processes.
+    # Only sapstartsrv and its pf= argument are examined; the Host Agent's
+    # host_profile is ignored because it is not an application instance.
+    for proc in /proc/[0-9]*; do
+        [[ -r "$proc/comm" && -r "$proc/cmdline" ]] || continue
+        { IFS= read -r name < "$proc/comm"; } 2>/dev/null || continue
+        [[ "$name" == sapstartsrv ]] || continue
+        while IFS= read -r -d '' arg; do
+            if [[ "$arg" == pf=* ]]; then
+                add_service_profile "${arg#pf=}" "running sapstartsrv"
+            fi
+        done < "$proc/cmdline" 2>/dev/null
+    done
+
+    # sapservices is a registration file, not proof that SAP is running.
+    # Read its standard pf= entries as text. NEVER source or execute it.
+    if [[ -r /usr/sap/sapservices ]]; then
+        while IFS= read -r line || [[ -n "$line" ]]; do
+            [[ "$line" =~ ^[[:space:]]*# || "$line" != *sapstartsrv* ]] && continue
+            if [[ "$line" =~ $registration_pattern ]]; then
+                path="${BASH_REMATCH[1]}"
+                # Accept the usual unquoted or simply quoted paths.
+                path="${path#\"}"; path="${path%\"}"
+                path="${path#\'}"; path="${path%\'}"
+                add_service_profile "$path" "registered in sapservices"
+            fi
+        done < /usr/sap/sapservices
+    fi
+
+    # A local instance directory is a useful fallback even when SAP is down.
+    # A directory can be stale; confirm the target before querying SAP.
+    for system_dir in /usr/sap/[A-Z][A-Z0-9][A-Z0-9]; do
+        [[ -d "$system_dir" ]] || continue
+        system="${system_dir##*/}"
+        for instance_dir in "$system_dir"/*; do
+            [[ -d "$instance_dir" ]] || continue
+            role="${instance_dir##*/}"
+            is_instance_name "$role" && add_target "$system" "$role" "local directory"
+        done
+    done
+}
+
+list_instances() {
+    local entry system role source index=0
+    echo "Local SAP instance candidates:"
+    for entry in "${targets[@]}"; do
+        IFS='|' read -r system role source <<< "$entry"
+        ((index+=1))
+        printf '  %d) %s  %-10s instance %s  [%s]\n' \
+            "$index" "$system" "$role" "${role: -2}" "$source"
+    done
+    [[ "$index" -gt 0 ]] || echo "  No standard local instance detected."
+}
+
+# A single discovered instance is offered as the default. With several,
+# require an explicit choice, so a different SID is never chosen silently.
+choose_instance() {
+    local choice default="" entry source
+    [[ -t 0 ]] || fail "An interactive terminal is required for the menu."
+    discover_instances
+    list_instances >&2
+    echo "  m) Enter SID and instance manually" >&2
+    echo "  q) Quit" >&2
+
+    if [[ "${#targets[@]}" -eq 1 ]]; then default=1; fi
+    while true; do
+        read -r -p "Select instance [$default]: " choice || exit 1
+        choice="${choice:-$default}"
+        case "$choice" in
+            q|Q) exit 0 ;;
+            m|M) read_target "" ""; role=""; return ;;
+        esac
+        if [[ "$choice" =~ ^[1-9][0-9]{0,3}$ ]] &&
+           (( choice <= ${#targets[@]} )); then
+            entry="${targets[choice-1]}"
+            IFS='|' read -r sid role source <<< "$entry"
+            instance="${role: -2}"
+            return
+        fi
+        echo "Choose one of the listed numbers, m or q." >&2
+    done
+}
+
+# Search for readable profile files of the chosen SID and instance.
+# First prefer the actual sapstartsrv pf= path, then registrations.
+# Shared directory matches are candidates only; they may belong to a
+# different physical or virtual host, so the operator confirms the path.
+choose_profile() {
+    local mode="$1" path filename i choice default=""
+    local local_host local_short profile_host local_matches=0 local_index=""
+    local_host=$(hostname 2>/dev/null)
+    local_short="${local_host%%.*}"
+    local -a candidates=() labels=()
+    local -a roots=("/usr/sap/$sid/SYS/profile" "/sapmnt/$sid/profile")
+
+    # Helper shares the candidate and label arrays of this function.
+    add_profile_candidate() {
+        local file="$1" description="$2" canonical previous
+        [[ -f "$file" && -r "$file" ]] || return 0
+        canonical=$(readlink -f -- "$file") || return 0
+        for previous in "${candidates[@]}"; do
+            [[ "$(readlink -f -- "$previous")" == "$canonical" ]] && return 0
+        done
+        candidates+=("$file")
+        labels+=("$description")
+    }
+
+    matches_target() {
+        local file="${1##*/}"
+        if [[ -n "$role" ]]; then
+            [[ "$file" == "${sid}_${role}_"* ]]
+        else
+            [[ "$file" =~ ^${sid}_([A-Z][A-Z0-9]*${instance})_.+$ ]] &&
+                is_instance_name "${BASH_REMATCH[1]}"
+        fi
+    }
+
+    for i in "${!profile_paths[@]}"; do
+        path="${profile_paths[i]}"
+        matches_target "$path" && add_profile_candidate "$path" "${profile_sources[i]}"
+    done
+
+    # Glob only the two standard profile directories, not the whole server.
+    # Standard filenames without backup suffixes are shown as candidates.
+    for path in "${roots[@]}"; do
+        for filename in "$path"/"${sid}_"*; do
+            [[ "${filename##*/}" =~ ^[A-Z0-9_][A-Za-z0-9_.-]*$ ]] || continue
+            case "${filename##*/}" in
+                *.bak|*.old|*.orig|*.save|*.backup|*.bkp|*.tmp|*.new|*.BAK|*.OLD|*.[0-9][0-9][0-9]) continue ;;
+            esac
+            if matches_target "$filename"; then
+                profile_host="${filename##*/}"
+                profile_host="${profile_host#${sid}_}"
+                profile_host="${profile_host#*_}"
+                if [[ -n "$local_host" && ( "$profile_host" == "$local_host" || "$profile_host" == "$local_short" ) ]]; then
+                    add_profile_candidate "$filename" "matches local hostname; confirm"
+                else
+                    add_profile_candidate "$filename" "shared profile; confirm host"
+                fi
+            fi
+        done
+        if [[ "$mode" == file ]]; then
+            add_profile_candidate "$path/DEFAULT.PFL" "system default profile"
+        fi
+    done
+
+    echo "Profiles for $sid, instance $instance:" >&2
+    for i in "${!candidates[@]}"; do
+        printf '  %d) %s [%s]\n' "$((i+1))" "${candidates[i]}" "${labels[i]}" >&2
+    done
+    echo "  m) Enter another full profile path" >&2
+    echo "  q) Quit" >&2
+
+    # Prefer one running-service profile, then one registered profile,
+    # then one matching local hostname. Always require operator confirmation.
+    if [[ "${#candidates[@]}" -eq 1 ]]; then
+        default=1
+    elif [[ "${labels[0]:-}" == "running sapstartsrv" &&
+            "${labels[1]:-}" != "running sapstartsrv" ]]; then
+        default=1
+    elif [[ "${labels[0]:-}" == "registered in sapservices" &&
+            "${labels[1]:-}" != "registered in sapservices" ]]; then
+        default=1
+    elif [[ "${labels[0]:-}" != "running sapstartsrv" &&
+            "${labels[0]:-}" != "registered in sapservices" ]]; then
+        for i in "${!labels[@]}"; do
+            if [[ "${labels[i]}" == "matches local hostname; confirm" ]]; then
+                ((local_matches+=1))
+                local_index=$((i+1))
+            fi
+        done
+        [[ "$local_matches" -eq 1 ]] && default="$local_index"
+    fi
+    while true; do
+        read -r -p "Select profile [$default]: " choice || exit 1
+        choice="${choice:-$default}"
+        case "$choice" in
+            q|Q) exit 0 ;;
+            m|M)
+                read -r -p "Full profile path: " profile || exit 1
+                [[ "$profile" == /* && -f "$profile" && -r "$profile" ]] ||
+                    { echo "Enter a readable absolute path." >&2; continue; }
+                ;;
+            *)
+                if [[ "$choice" =~ ^[1-9][0-9]{0,3}$ ]] &&
+                   (( choice <= ${#candidates[@]} )); then
+                    profile="${candidates[choice-1]}"
+                else
+                    echo "Choose a listed number or enter a path." >&2
+                    continue
+                fi
+                ;;
+        esac
+        if [[ "$mode" == sappfpar && "${profile##*/}" == DEFAULT.PFL ]]; then
+            echo "sappfpar requires an instance profile, not DEFAULT.PFL." >&2
+            continue
+        fi
+        echo "Selected profile: $profile" >&2
+        return
+    done
+}
+
+# Main workflow: discover, select, choose source, then query one/all parameters.
+interactive_menu() {
+    local mode="${1:-}" choice
+    choose_instance
+    echo "Selected: $sid instance $instance (${role:-manual})" >&2
+
+    if [[ -z "$mode" ]]; then
+        echo "1) SAPControl - SAP Start Service" >&2
+        echo "2) sappfpar   - evaluate an instance profile" >&2
+        echo "3) File       - explicit profile assignments (including DEFAULT.PFL)" >&2
+        echo "q) Quit" >&2
+        while true; do
+            read -r -p "Parameter source [1]: " choice || exit 1
+            case "${choice:-1}" in
+                1) mode=sapcontrol; break ;;
+                2) mode=sappfpar; break ;;
+                3) mode=file; break ;;
+                q|Q) exit 0 ;;
+                *) echo "Choose 1, 2 or 3." >&2 ;;
+            esac
+        done
+    fi
+
+    if [[ "$mode" != file ]]; then require_sid_user; fi
+    if [[ "$mode" != sapcontrol ]]; then choose_profile "$mode"; fi
+    read_parameter ""
+
+    case "$mode" in
+        sapcontrol) query_sapcontrol ;;
+        sappfpar) query_sappfpar ;;
+        file) read_profile "$profile" "$parameter" ;;
+    esac
+}
+
 # Choose the requested source. A plain profile path remains supported.
 case "${1:-}" in
     -h|--help|'/?') show_help; exit 0 ;;
-    --sapcontrol) shift; read_sapcontrol "$@" ;;
-    --sappfpar) shift; read_sappfpar "$@" ;;
+    --list) [[ $# -eq 1 ]] || invalid_arguments "Unexpected arguments."; discover_instances; list_instances ;;
+    --sapcontrol) shift; if [[ $# -eq 0 ]]; then interactive_menu sapcontrol; else read_sapcontrol "$@"; fi ;;
+    --sappfpar) shift; if [[ $# -eq 0 ]]; then interactive_menu sappfpar; else read_sappfpar "$@"; fi ;;
     --file) shift; read_profile "$@" ;;
-    "") show_help; exit 2 ;;
+    "") interactive_menu ;;
     -*) invalid_arguments "Unknown option: $1" ;;
     *) read_profile "$@" ;;
 esac

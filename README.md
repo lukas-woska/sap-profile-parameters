@@ -2,7 +2,7 @@
 
 Read SAP parameters from Linux: profile files, SAP Start Service (SAPControl), or the SAP kernel tool sappfpar. Read-only.
 
-**Version:** 1.3 · **Status:** WIP (not tested on an SAP system)
+**Version:** 1.4 · **Status:** WIP (not tested on an SAP system)
 
 ## Files
 
@@ -10,7 +10,21 @@ Read SAP parameters from Linux: profile files, SAP Start Service (SAPControl), o
 - [USAGE.md](USAGE.md) — prerequisites, examples and command explanations.
 - [CHANGELOG.md](CHANGELOG.md) — changes for each version.
 
-## Quick reference
+## Quick start
+
+```bash
+bash show-parameters.sh
+```
+
+The interactive menu discovers local SAP instances, suggests the actual profile path when available, and lets you select the source and parameter. No need to type SID, instance number or a full path if they are detected.
+
+```bash
+bash show-parameters.sh --list
+```
+
+List detected candidates without contacting SAP. The results are not a health check.
+
+## Other commands
 
 ```bash
 bash show-parameters.sh --help
