@@ -642,7 +642,7 @@ interactive_menu() {
             case "${choice:-1}" in
                 1) mode=sapcontrol; break ;;
                 2) mode=sappfpar; break ;;
-                3) mode=file; break ;;
+                3) mode='file'; break ;;
                 4) mode=check; break ;;
                 5) mode=compare; break ;;
                 6) mode=search; break ;;

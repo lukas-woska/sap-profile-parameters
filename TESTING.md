@@ -35,7 +35,7 @@ The runner uses [pexpect](https://github.com/pexpect/pexpect) to exercise intera
 
 The [GitHub Actions workflow](.github/workflows/validate.yml) runs on pushes to main, pull requests targeting main, or manual dispatch. The workflow checks Bash syntax, executes the regression suite and runs ShellCheck at warning severity. It uses read-only repository permissions and does not connect to SAP.
 
-Current local result: 29/29 checks passed. ShellCheck was not available in the local environment; its workflow result must be verified separately on the Actions tab. Live SAP validation remains pending.
+Local result: 29/29 checks passed. The [first CI run](https://github.com/lukas-woska/sap-profile-parameters/actions/runs/52613518365) passed all 29 checks, but ShellCheck flagged an unquoted literal assignment (SC2209). The assignment was quoted without changing behavior, and all 29 checks passed again locally. See the [Actions tab](https://github.com/lukas-woska/sap-profile-parameters/actions) for the latest automated result. Live SAP validation remains pending.
 
 ## Visual demonstration
 
