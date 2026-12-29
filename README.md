@@ -8,6 +8,7 @@ Read SAP parameters from Linux: profile files, SAP Start Service (SAPControl), o
 
 - [show-parameters.sh](show-parameters.sh) — Bash script with comments and built-in help.
 - [USAGE.md](USAGE.md) — prerequisites, examples and command explanations.
+- [TESTING.md](TESTING.md) — local test results and SAP integration checklist.
 - [CHANGELOG.md](CHANGELOG.md) — changes for each version.
 
 ## Quick start

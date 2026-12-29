@@ -234,3 +234,9 @@ File mode only reads explicitly configured assignments. SAPControl exposes value
 | Case-insensitive parameter-name search and no matches | Pass |
 
 FIN means the script is complete for this release and passed local checks. The SAP-native integration is not certified: real output formats, SAP permissions, installed kernel behavior and landscape-specific discovery still require a non-production SAP validation.
+
+## Visual walkthrough
+
+- [Workflow diagram](assets/sap-profile-parameters-roadmap.png) — launch, action selection, local discovery, target confirmation and all six read-only actions.
+- [Terminal demonstration (44 seconds)](assets/sap-profile-parameters-demo.mp4) — recorded from the v1.7 script using an isolated Linux test fixture, fictitious profile data and mock SAP executables. The displayed paths are normalized to standard SAP paths for readability.
+- [Testing notes](TESTING.md) — passed local checks and the pending live SAP integration checklist.

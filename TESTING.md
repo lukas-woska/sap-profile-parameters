@@ -1,0 +1,43 @@
+# Testing notes — SAP Profile Parameters v1.7
+
+**Release status:** FIN (local validation passed)  
+**Live SAP integration:** Not tested
+
+## Local validation
+
+26 of 26 checks passed in a local Linux Bash environment before the FIN release. No actual SAP system was contacted.
+
+| Test area | Result |
+| --- | --- |
+| Bash syntax; help variants; unknown option; no TTY | PASS |
+| Read all/exact parameter; missing parameter/profile; invalid name | PASS |
+| Default and explicit menu; quit | PASS |
+| Discovery list and automatic profile selection | PASS — isolated filesystem fixture |
+| SAPControl single/all parameters; mismatched SID; wrong OS user | PASS — mocks |
+| sappfpar single value; profile check; nonzero exit status | PASS — mocks |
+| Four-source comparison; unavailable SAP Start Service | PASS — mocks |
+| Case-insensitive name search; no match | PASS |
+
+## Visual demonstration
+
+[Workflow diagram](assets/sap-profile-parameters-roadmap.png) · [44-second terminal demo](assets/sap-profile-parameters-demo.mp4)
+
+The video was produced from captured v1.7 script output. The demonstration uses a temporary filesystem with synthetic DEV/D00 and DEV/ASCS01 entries, sample profiles and mock SAPControl and sappfpar binaries. Displayed paths are normalized to standard SAP paths. No genuine customer or production data is included.
+
+Two demonstration flows completed with exit code 0: guided four-source parameter comparison and guided profile check. The mock check result is illustrative, not evidence that an actual SAP profile is valid.
+
+## Pending live SAP validation
+
+Use an authorized non-production SAP Linux host with a suitable installed kernel, as the correct SID administrator. Do not use production for an initial validation.
+
+- [ ] Record SAP release/kernel, Linux distribution and instance type without customer-identifying data.
+- [ ] Confirm discovery against actual local instance directories, sapstartsrv arguments and sapservices registrations.
+- [ ] Verify detected instance profile and DEFAULT.PFL against the actual start profile, including virtual host names and symbolic links.
+- [ ] Confirm ParameterValue for one known, non-sensitive parameter and all-parameter handling.
+- [ ] Compare sappfpar evaluation with the corresponding direct kernel command.
+- [ ] Review sappfpar check output, warnings and native return code.
+- [ ] Confirm four-source comparison and compare the selected parameter with RZ11 where applicable.
+- [ ] Search parameter names; check graceful failure on unavailable SAP Start Service or unreadable profile.
+- [ ] Record actual results and any limitations; replace the demonstration with sanitized recording only after authorization.
+
+The script is read-only and does not change configuration or restart SAP instances. FIN reflects local completion, not certification of live SAP integration.
