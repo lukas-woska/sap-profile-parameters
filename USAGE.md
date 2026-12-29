@@ -2,7 +2,7 @@
 
 [View script](show-parameters.sh) · [Back to README](README.md)
 
-**Version:** 1.4 · **Status:** WIP
+**Version:** 1.5 · **Status:** WIP
 
 ## Purpose
 
@@ -29,8 +29,11 @@ Selected: DEV instance 00 (D00)
 1) SAPControl - SAP Start Service
 2) sappfpar   - evaluate an instance profile
 3) File       - explicit profile assignments (including DEFAULT.PFL)
+4) Profile check - sappfpar check
+5) Compare one parameter - file, kernel and SAPControl
+6) Search parameter names in a profile
 q) Quit
-Parameter source [1]: 2
+Select action [1]: 2
 Profiles for DEV, instance 00:
   1) /usr/sap/DEV/SYS/profile/DEV_D00_example [running sapstartsrv]
   m) Enter another full profile path
@@ -144,7 +147,47 @@ sappfpar all pf=/usr/sap/DEV/SYS/profile/DEV_D00_example nr=00 name=DEV
 - `all` prints available parameters and their values.
 - sappfpar evaluates the profile using the installed kernel; results can include defaults and substitutions, but do not reflect live dynamic ABAP changes.
 
-Both SAP modes require confirmation of the selected SID and instance, and prompt for the parameter before querying SAP tools. Explicit arguments supply defaults; using a mode without arguments opens the discovery menu. They use the tool from PATH or /usr/sap/SID/SYS/exe/run if not found. The script does not use sudo, credentials or remote hosts.
+Native SAP modes require confirmation of the selected SID and instance, and prompt for the parameter before querying SAP tools. Explicit arguments supply defaults; using a mode without arguments opens the discovery menu. They use the tool from PATH or /usr/sap/SID/SYS/exe/run if not found. The script does not use sudo, credentials or remote hosts.
+
+## 4. Profile validation (sappfpar check)
+
+```bash
+bash show-parameters.sh --check
+# Optional explicit defaults
+bash show-parameters.sh --check DEV 00 /usr/sap/DEV/SYS/profile/DEV_D00_example
+```
+
+Underlying command:
+
+```bash
+sappfpar check pf=/usr/sap/DEV/SYS/profile/DEV_D00_example nr=00 name=DEV
+```
+
+The check uses the selected instance profile and the installed kernel. It shows the full native report, including profile errors and warnings and, where supported, memory and swap requirement estimates. Available checks vary by SAP kernel release and instance type. Depending on the version, duplicate definitions, unknown or obsolete parameters and formula-based settings may also be reported. The script prints the tool return code but does not claim that zero alone means the profile is valid. Review the report and use RZ10 where appropriate. No correction, profile change, restart or swap adjustment is made.
+
+## 5. Compare one parameter
+
+```bash
+bash show-parameters.sh --compare
+bash show-parameters.sh --compare DEV 00 /usr/sap/DEV/SYS/profile/DEV_D00_example rdisp/wp_no_dia
+```
+
+After target and profile confirmation, enter an exact parameter name. Four labeled sections display:
+
+1. Explicit assignments in DEFAULT.PFL alongside the selected instance profile.
+2. Explicit assignments in the selected instance profile.
+3. Evaluated value from sappfpar.
+4. ParameterValue from SAP Start Service (after SID verification).
+
+The result preserves native output and multiple explicit definitions. It is not a normalized numerical comparison: a parameter can be absent from files but defined by the kernel, and SAP Start Service values may differ. If DEFAULT.PFL is not readable beside the chosen profile or a native command is unavailable, the remaining sources are still shown. The comparison returns 1 if any source fails or is unavailable; an absent explicit assignment alone is not an error. For current dynamic ABAP values use RZ11.
+
+## 6. Search parameter names
+
+```bash
+bash show-parameters.sh --search
+```
+
+Choose the detected instance and a readable profile, including DEFAULT.PFL, then enter a fragment such as `rdisp/`, `abap/` or `memory`. AWK matches the name before =, case-insensitively, using a literal substring. It does not search the values or interpret regular expressions; output preserves the matching assignments. No match returns 3. SAP Start Service is not contacted.
 
 ## Return codes
 
@@ -162,6 +205,9 @@ These codes describe the file reader. Native SAP tool failures are passed throug
 File mode only reads explicitly configured assignments. SAPControl exposes values known to SAP Start Service; sappfpar evaluates a profile from disk. These sources may disagree after profile edits or dynamic changes. Use RZ11 or RSPFPAR for active ABAP runtime values; use RZ10 to review maintained profiles. Do not commit real profiles or publish their output. No automatic backup or space check is necessary because the script writes no files.
 
 ### SAP references
+
+- [SAP Help — Checking the Configuration of SAP Memory Management](https://help.sap.com/docs/ABAP_PLATFORM_NEW/f146e75588924fa4987b6c8f1a7a8c7e/f0c4a72101be4425b6bd0bbfefd736f5.html)
+- [SAP Support — sappfpar check option reviewed](https://help.sap.com/docs/SUPPORT_CONTENT/si/3362958716.html)
 
 - [SAP Help — registered instance agents and sapservices profile arguments](https://help.sap.com/docs/SLTOOLSET/39c32e9783f6439e871410848f61544c/764ba8ca8678499cb42f3e4173902f28.html)
 

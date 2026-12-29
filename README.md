@@ -2,7 +2,7 @@
 
 Read SAP parameters from Linux: profile files, SAP Start Service (SAPControl), or the SAP kernel tool sappfpar. Read-only.
 
-**Version:** 1.4 · **Status:** WIP (not tested on an SAP system)
+**Version:** 1.5 · **Status:** WIP (not tested on an SAP system)
 
 ## Files
 
@@ -24,6 +24,17 @@ bash show-parameters.sh --list
 
 List detected candidates without contacting SAP. The results are not a health check.
 
+## Menu actions
+
+| Action | Description |
+| --- | --- |
+| 1. SAPControl | Read parameters known to SAP Start Service. |
+| 2. sappfpar | Evaluate the instance profile. |
+| 3. File | Read explicit assignments from a profile. |
+| 4. Profile check | Kernel validation and memory estimates via `sappfpar check`. |
+| 5. Compare | Show one parameter from four sources, with individual labels. |
+| 6. Search | Find parameter names by a literal substring in a profile. |
+
 ## Other commands
 
 ```bash
@@ -36,6 +47,11 @@ bash show-parameters.sh /path/to/DEFAULT.PFL
 bash show-parameters.sh --sapcontrol DEV 00 rdisp/wp_no_dia
 # Evaluate an instance profile with the kernel tool
 bash show-parameters.sh --sappfpar
+# Check the detected instance profile
+bash show-parameters.sh --check
+# Compare a parameter or search a profile
+bash show-parameters.sh --compare
+bash show-parameters.sh --search
 ```
 
 SAP modes require the correct SID administrator and interactive target confirmation. SAPControl and sappfpar do not guarantee live ABAP runtime values; use RZ11 for these.

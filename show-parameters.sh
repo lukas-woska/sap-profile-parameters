@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Version: 1.4 (WIP)
+# Version: 1.5 (WIP)
 # Purpose: Read SAP profile parameters from Linux, using a profile file,
 #          SAPControl (SAP Start Service), or the SAP kernel tool sappfpar.
 # Note:    Read-only. No profile changes, restart or password handling.
@@ -14,6 +14,9 @@ Usage:
   bash show-parameters.sh [--file] PROFILE [PARAMETER]
   bash show-parameters.sh --sapcontrol [SID INSTANCE [PARAMETER]]
   bash show-parameters.sh --sappfpar [SID INSTANCE [PROFILE [PARAMETER]]]
+  bash show-parameters.sh --check [SID INSTANCE [PROFILE]]
+  bash show-parameters.sh --compare [SID INSTANCE [PROFILE [PARAMETER]]]
+  bash show-parameters.sh --search
 
 Modes:
   No arguments  Detect local SAP instances and offer a guided menu.
@@ -22,6 +25,11 @@ Modes:
                 (plain profile paths remain compatible with previous versions).
   --sapcontrol  Query the local SAP Start Service using ParameterValue.
   --sappfpar    Evaluate a selected instance profile using the SAP kernel tool.
+  --check       Validate an instance profile with sappfpar check.
+                Alias: --sappfpar-check.
+  --compare     Show one parameter from DEFAULT.PFL, instance profile,
+                sappfpar and SAP Start Service, with each source labeled.
+  --search      Search the selected profile by parameter name fragment.
 
 Arguments:
   SID           Three-character SAP system ID, e.g. DEV
@@ -36,6 +44,9 @@ Examples:
   bash show-parameters.sh --sapcontrol DEV 00
   bash show-parameters.sh --sappfpar DEV 00 /usr/sap/DEV/SYS/profile/DEV_D00_example rdisp/wp_no_dia
   bash show-parameters.sh --sappfpar
+  bash show-parameters.sh --check
+  bash show-parameters.sh --compare
+  bash show-parameters.sh --search
 
 The menu detects local instances and suggests readable profile paths.
 Confirm the target; ambiguous and nonstandard paths need manual selection.
@@ -117,12 +128,14 @@ read_sapcontrol() {
 }
 
 query_sapcontrol() {
-    sapcontrol_bin=$(find_sap_tool sapcontrol) || fail "sapcontrol not found."
+    sapcontrol_bin=$(find_sap_tool sapcontrol) || { echo "ERROR: sapcontrol not found." >&2; return 1; }
     if ! reported_sid=$("$sapcontrol_bin" -nr "$instance" -function ParameterValue SAPSYSTEMNAME); then
-        fail "SAPControl cannot identify the instance. Check sapstartsrv and permissions."
+        echo "ERROR: SAPControl cannot identify the instance. Check sapstartsrv and permissions." >&2
+        return 1
     fi
     if ! grep -Fxq "$sid" <<< "$reported_sid"; then
-        fail "SID not confirmed. Check the local host and instance number."
+        echo "ERROR: SID not confirmed. Check the local host and instance number." >&2
+        return 1
     fi
 
     echo "Source: SAP Start Service ($sid, instance $instance)" >&2
@@ -135,8 +148,7 @@ query_sapcontrol() {
 
 # Evaluate a profile with the SAP kernel's own parameter reader. This can
 # resolve kernel defaults and profile references; it is not a live ABAP query.
-read_sappfpar() {
-    [[ $# -le 4 && $# -ne 1 ]] || invalid_arguments "Expected SID and instance together."
+select_native_profile() {
     read_target "${1:-}" "${2:-}"
 
     require_sid_user
@@ -157,13 +169,17 @@ read_sappfpar() {
     echo "Confirm that it belongs to $sid instance $instance." >&2
     read -r -p "Profile confirmed? [y/N]: " confirmed || exit 1
     [[ "$confirmed" == "y" || "$confirmed" == "Y" ]] || fail "Cancelled."
+}
 
+read_sappfpar() {
+    [[ $# -le 4 && $# -ne 1 ]] || invalid_arguments "Expected SID and instance together."
+    select_native_profile "$@"
     read_parameter "${4:-}"
     query_sappfpar
 }
 
 query_sappfpar() {
-    sappfpar_bin=$(find_sap_tool sappfpar) || fail "sappfpar not found."
+    sappfpar_bin=$(find_sap_tool sappfpar) || { echo "ERROR: sappfpar not found." >&2; return 1; }
 
     # The 'all' option lists parameters and values; a named parameter
     # asks for its calculated value using the chosen profile and instance.
@@ -225,6 +241,125 @@ read_profile() {
     return "$result"
 }
 
+
+# Validate the selected instance profile using the kernel's own checks.
+# Keep the entire report: its warnings/errors and memory estimates depend
+# on the installed kernel and are not reliably inferred from exit code alone.
+check_profile() {
+    local sappfpar_bin result
+    sappfpar_bin=$(find_sap_tool sappfpar) || fail "sappfpar not found."
+
+    echo "Profile check: $sid instance $instance" >&2
+    echo "Profile: $profile" >&2
+    "$sappfpar_bin" check "pf=$profile" "nr=$instance" "name=$sid"
+    result=$?
+    echo "sappfpar check return code: $result" >&2
+    echo "Review the full report, including warnings, errors and memory estimates." >&2
+    return "$result"
+}
+
+read_check() {
+    [[ $# -le 3 && $# -ne 1 ]] || invalid_arguments "Expected SID and instance together."
+    select_native_profile "$@"
+    check_profile
+}
+
+# One parameter is required for comparison, unlike the all-parameters mode.
+read_compare_parameter() {
+    while true; do
+        read -r -p "Exact parameter name [$1]: " parameter || exit 1
+        parameter="${parameter:-$1}"
+        [[ -n "$parameter" ]] || { echo "Enter a parameter name." >&2; continue; }
+        validate_parameter "$parameter"
+        # sappfpar interprets these words as operation names, not parameters.
+        case "$parameter" in
+            all|check) echo "Enter an actual parameter name." >&2 ;;
+            *) return ;;
+        esac
+    done
+}
+
+# Display explicit assignments without a missing parameter being treated as
+# a failure. The subshell keeps the selected instance profile unchanged.
+compare_file() {
+    local file="$1" result
+    if [[ ! -f "$file" || ! -r "$file" ]]; then
+        echo "Unavailable: $file"
+        return 1
+    fi
+    ( read_profile "$file" "$parameter" )
+    result=$?
+    if [[ "$result" -eq 3 ]]; then
+        echo "Not explicitly configured in this file."
+        return 0
+    fi
+    return "$result"
+}
+
+# Show each source separately. Keep the native output, because the tools
+# do not use a universal format and may expose different parameter values.
+# An unavailable source must not prevent the remaining checks.
+compare_parameter() {
+    local default_profile="${profile%/*}/DEFAULT.PFL" failures=0
+    echo "Parameter: $parameter ($sid instance $instance)"
+    echo
+    echo "=== DEFAULT.PFL (explicit assignment) ==="
+    echo "$default_profile"
+    compare_file "$default_profile" || ((failures+=1))
+    echo
+    echo "=== Instance profile (explicit assignment) ==="
+    echo "$profile"
+    compare_file "$profile" || ((failures+=1))
+    echo
+    echo "=== sappfpar (evaluated profile) ==="
+    query_sappfpar || { echo "sappfpar query unavailable or failed." >&2; ((failures+=1)); }
+    echo
+    echo "=== SAPControl (SAP Start Service) ==="
+    query_sapcontrol || { echo "SAPControl query unavailable or failed." >&2; ((failures+=1)); }
+    echo
+    echo "Comparison is read-only. Differences are not automatically errors."
+    echo "For dynamic ABAP runtime values, check RZ11 on the selected instance."
+    if (( failures > 0 )); then
+        echo "$failures source(s) unavailable or failed." >&2
+        return 1
+    fi
+    return 0
+}
+
+read_compare() {
+    [[ $# -le 4 && $# -ne 1 ]] || invalid_arguments "Expected SID and instance together."
+    select_native_profile "$@"
+    read_compare_parameter "${4:-}"
+    compare_parameter
+}
+
+# Search parameter names, not their values. A literal case-insensitive
+# substring (e.g. rdisp/ or memory) is easier than an exact name.
+search_profile() {
+    local fragment result
+    read -r -p "Parameter name contains (e.g. rdisp/): " fragment || exit 1
+    [[ -n "$fragment" ]] || invalid_arguments "Enter a non-empty search fragment."
+    [[ "$fragment" =~ ^[[:alnum:]_./-]+$ ]] || invalid_arguments "Invalid search fragment."
+    [[ -f "$profile" && -r "$profile" ]] || fail "Profile is not readable."
+    echo "Searching parameter names in $profile" >&2
+    awk -F '=' -v fragment="$fragment" '
+        /^[[:space:]]*#/ || /^[[:space:]]*$/ || NF < 2 { next }
+        {
+            name = $1
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
+            if (index(tolower(name), tolower(fragment))) {
+                print $0
+                found = 1
+            }
+        }
+        END { if (!found) exit 3 }
+    ' < "$profile"
+    result=$?
+    if [[ "$result" -eq 3 ]]; then
+        echo "No matching parameter names." >&2
+    fi
+    return "$result"
+}
 
 # Discovery is local and read-only. The instance list is based on actual
 # sapstartsrv processes, registered services and local instance directories.
@@ -487,27 +622,33 @@ interactive_menu() {
         echo "1) SAPControl - SAP Start Service" >&2
         echo "2) sappfpar   - evaluate an instance profile" >&2
         echo "3) File       - explicit profile assignments (including DEFAULT.PFL)" >&2
+        echo "4) Profile check - sappfpar check" >&2
+        echo "5) Compare one parameter - file, kernel and SAPControl" >&2
+        echo "6) Search parameter names in a profile" >&2
         echo "q) Quit" >&2
         while true; do
-            read -r -p "Parameter source [1]: " choice || exit 1
+            read -r -p "Select action [1]: " choice || exit 1
             case "${choice:-1}" in
                 1) mode=sapcontrol; break ;;
                 2) mode=sappfpar; break ;;
                 3) mode=file; break ;;
+                4) mode=check; break ;;
+                5) mode=compare; break ;;
+                6) mode=search; break ;;
                 q|Q) exit 0 ;;
-                *) echo "Choose 1, 2 or 3." >&2 ;;
+                *) echo "Choose 1 through 6." >&2 ;;
             esac
         done
     fi
 
-    if [[ "$mode" != file ]]; then require_sid_user; fi
-    if [[ "$mode" != sapcontrol ]]; then choose_profile "$mode"; fi
-    read_parameter ""
-
+    # File and search need only read access. Native SAP modes use <sid>adm.
     case "$mode" in
-        sapcontrol) query_sapcontrol ;;
-        sappfpar) query_sappfpar ;;
-        file) read_profile "$profile" "$parameter" ;;
+        sapcontrol) require_sid_user; read_parameter ""; query_sapcontrol ;;
+        sappfpar) require_sid_user; choose_profile sappfpar; read_parameter ""; query_sappfpar ;;
+        file) choose_profile file; read_parameter ""; read_profile "$profile" "$parameter" ;;
+        check) require_sid_user; choose_profile sappfpar; check_profile ;;
+        compare) require_sid_user; choose_profile sappfpar; read_compare_parameter ""; compare_parameter ;;
+        search) choose_profile file; search_profile ;;
     esac
 }
 
@@ -517,6 +658,9 @@ case "${1:-}" in
     --list) [[ $# -eq 1 ]] || invalid_arguments "Unexpected arguments."; discover_instances; list_instances ;;
     --sapcontrol) shift; if [[ $# -eq 0 ]]; then interactive_menu sapcontrol; else read_sapcontrol "$@"; fi ;;
     --sappfpar) shift; if [[ $# -eq 0 ]]; then interactive_menu sappfpar; else read_sappfpar "$@"; fi ;;
+    --check|--sappfpar-check) shift; if [[ $# -eq 0 ]]; then interactive_menu check; else read_check "$@"; fi ;;
+    --compare) shift; if [[ $# -eq 0 ]]; then interactive_menu compare; else read_compare "$@"; fi ;;
+    --search) [[ $# -eq 1 ]] || invalid_arguments "Use --search without arguments."; interactive_menu search ;;
     --file) shift; read_profile "$@" ;;
     "") interactive_menu ;;
     -*) invalid_arguments "Unknown option: $1" ;;
