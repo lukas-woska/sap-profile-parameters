@@ -31,6 +31,14 @@ The interactive action menu opens first. After selecting a function, the script 
 | 5. Compare | Show one parameter from four sources, with individual labels. |
 | 6. Search | Find parameter names by a literal substring in a profile. |
 
+## Workflow
+
+![SAP Profile Parameters workflow](assets/sap-profile-parameters-roadmap.png)
+
+[Watch the 44-second terminal demo (MP4)](assets/sap-profile-parameters-demo.mp4)
+
+The demo uses the v1.7 script with a local test fixture and mocked SAPControl/sappfpar outputs. It illustrates the menu, automatic discovery, parameter comparison and profile validation; it is not a recording of a live SAP system.
+
 ## Help
 
 ```bash
